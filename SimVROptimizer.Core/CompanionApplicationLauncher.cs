@@ -108,6 +108,39 @@ public sealed class CompanionApplicationLauncher
                     await ReportAsync($"Waiting {delay} second(s) before launching {name}.", cancellationToken).ConfigureAwait(false);
                     await Task.Delay(TimeSpan.FromSeconds(delay), cancellationToken).ConfigureAwait(false);
                 }
+                var limitedTask = processName.ToLowerInvariant() switch
+                {
+                    "pimaxclient" => "DCS-Pimax-Launch",
+                    "openkneeboardlauncher" => "DCS-OpenKneeboard-Launch",
+                    _ => null
+                };
+
+                if (limitedTask is not null && !rule.RunAsAdministrator)
+                {
+                    using var task = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = Path.Combine(Environment.SystemDirectory, "schtasks.exe"),
+                        Arguments = $"/Run /TN \"{limitedTask}\"",
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    }) ?? throw new InvalidOperationException("Could not start companion task.");
+
+                    await task.WaitForExitAsync(cancellationToken);
+
+                    if (task.ExitCode != 0)
+                        throw new InvalidOperationException($"Scheduled task failed: {limitedTask}");
+
+                    await ReportAsync($"Triggered non-elevated companion: {name}.", cancellationToken);
+
+                    if (processName.Equals("PimaxClient", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await ReportAsync("Continuing without fixed Pimax initialization delay.", cancellationToken);
+                        await Task.Delay(TimeSpan.FromSeconds(0), cancellationToken);
+                    }
+
+                    continue;
+                }
+
                 var startInfo = new ProcessStartInfo(path)
                 {
                     WorkingDirectory = Path.GetDirectoryName(path) ?? "",
@@ -173,6 +206,55 @@ public sealed class CompanionApplicationLauncher
             catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or NotSupportedException)
             {
                 await ReportAsync($"Companion app cleanup warning for {name}: {exception.Message}", cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    public async Task CloseDcsVrApplicationsAsync(CancellationToken cancellationToken)
+    {
+        foreach (var name in new[] { "OpenKneeboardApp", "PimaxClient", "OpenKneeboard-Chromium" })
+        {
+            foreach (var process in Process.GetProcessesByName(name))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (process.HasExited) continue;
+
+                        var expectedPath = name switch
+                        {
+                            "PimaxClient" => @"C:\Program Files\Pimax\PimaxClient\pimaxui\PimaxClient.exe",
+                            "OpenKneeboardApp" => @"C:\Program Files\OpenKneeboard\bin\OpenKneeboardApp.exe",
+                            _ => @"C:\Program Files\OpenKneeboard\libexec\cef\OpenKneeboard-Chromium.exe"
+                        };
+
+                        if (!string.Equals(process.MainModule?.FileName, expectedPath, StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        if (process.SessionId != Process.GetCurrentProcess().SessionId)
+                            continue;
+
+                        if (process.CloseMainWindow())
+                        {
+                            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                            try { await process.WaitForExitAsync(timeout.Token); }
+                            catch (OperationCanceledException) { }
+                        }
+
+                        if (!process.HasExited)
+                        {
+                            process.Kill();
+                            await process.WaitForExitAsync(cancellationToken);
+                        }
+
+                        await ReportAsync($"Closed {name}.", cancellationToken);
+                    }
+                    catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or NotSupportedException)
+                    {
+                        await ReportAsync($"Cleanup warning for {name}: {exception.Message}", cancellationToken);
+                    }
+                }
             }
         }
     }

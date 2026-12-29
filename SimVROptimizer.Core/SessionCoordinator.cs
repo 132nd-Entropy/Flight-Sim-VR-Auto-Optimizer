@@ -163,6 +163,18 @@ public sealed class SessionCoordinator
                     await _vrRuntimeLauncher.RestoreAsync(runtimeSession, CancellationToken.None).ConfigureAwait(false);
                 if (_companionApplicationLauncher is not null)
                     await _companionApplicationLauncher.CleanupAsync(companionSession, CancellationToken.None).ConfigureAwait(false);
+                if (simulatorExited && !options.DryRun && simulator.Id == "dcs-standalone" && _companionApplicationLauncher is not null)
+                {
+                    try
+                    {
+                        await _companionApplicationLauncher.CloseDcsVrApplicationsAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception exception)
+                    {
+                        ReportProgress(SessionStage.Restore, "RESTORE", "DCS VR application cleanup warning: " + exception.Message);
+                    }
+                }
+
                 await _optimizer.RestoreAsync(CancellationToken.None).ConfigureAwait(false);
             }
             finally

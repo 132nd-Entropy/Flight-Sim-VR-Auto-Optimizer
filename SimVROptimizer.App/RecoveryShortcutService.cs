@@ -23,14 +23,14 @@ internal sealed class RecoveryShortcutService
 
     public void Synchronize(bool recoveryRequired)
     {
-        CreateShortcut(DesktopShortcutPath, "Restore the last interrupted VR Auto-Optimizer session");
+        if (File.Exists(DesktopShortcutPath)) File.Delete(DesktopShortcutPath);
         if (recoveryRequired) CreateShortcut(StartupShortcutPath, "Automatically recover an interrupted VR Auto-Optimizer session after sign-in");
         else RemoveStartupShortcut();
     }
 
     public void PrepareForSession()
     {
-        CreateShortcut(DesktopShortcutPath, "Restore the last interrupted VR Auto-Optimizer session");
+        if (File.Exists(DesktopShortcutPath)) File.Delete(DesktopShortcutPath);
         CreateShortcut(StartupShortcutPath, "Automatically recover an interrupted VR Auto-Optimizer session after sign-in");
     }
 
@@ -63,8 +63,8 @@ internal sealed class RecoveryShortcutService
             dynamic dynamicShell = shell;
             shortcut = dynamicShell.CreateShortcut(shortcutPath);
             dynamic dynamicShortcut = shortcut;
-            dynamicShortcut.TargetPath = _executablePath;
-            dynamicShortcut.Arguments = "--restore-last-session";
+            dynamicShortcut.TargetPath = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+            dynamicShortcut.Arguments = "/Run /TN \"VR-Optimizer-Recovery\"";
             dynamicShortcut.WorkingDirectory = AppContext.BaseDirectory;
             dynamicShortcut.IconLocation = $"{_executablePath},0";
             dynamicShortcut.Description = description;

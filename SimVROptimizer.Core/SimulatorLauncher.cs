@@ -53,7 +53,29 @@ public sealed class SimulatorLauncher
             : $"Launching {simulator.Name}{fastLaunchNote}.", cancellationToken);
         if (options.DryRun) return null;
 
-        Start(plan);
+        if (simulator.Id == "dcs-standalone" &&
+            File.Exists(@"C:\Games\DCS_Utilities\DcsControl\files\DcsVr.Cli.exe"))
+        {
+            await ReportAsync("Launching DCS through DCS Control.", cancellationToken);
+
+            using var task = Process.Start(new ProcessStartInfo
+            {
+                FileName = Path.Combine(Environment.SystemDirectory, "schtasks.exe"),
+                Arguments = "/Run /TN \"DCSControl-Launch\"",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }) ?? throw new InvalidOperationException("Could not start DCS Control launch task.");
+
+            await task.WaitForExitAsync(cancellationToken);
+
+            if (task.ExitCode != 0)
+                throw new InvalidOperationException(
+                    $"DCS Control launch task failed: {task.ExitCode}");
+        }
+        else
+        {
+            Start(plan);
+        }
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Clamp(options.LaunchTimeoutSeconds, 30, 900)));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
 
