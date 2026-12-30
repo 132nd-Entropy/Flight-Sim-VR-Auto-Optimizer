@@ -72,6 +72,24 @@ public sealed class SimulatorLauncher
                 throw new InvalidOperationException(
                     $"DCS Control launch task failed: {task.ExitCode}");
         }
+        else if (simulator.Id == "msfs2024-steam")
+        {
+            await ReportAsync("Launching MSFS 2024 without elevation.", cancellationToken);
+
+            using var task = Process.Start(new ProcessStartInfo
+            {
+                FileName = Path.Combine(Environment.SystemDirectory, "schtasks.exe"),
+                Arguments = "/Run /TN \"MSFS2024-Launch\"",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }) ?? throw new InvalidOperationException("Could not start MSFS launch task.");
+
+            await task.WaitForExitAsync(cancellationToken);
+
+            if (task.ExitCode != 0)
+                throw new InvalidOperationException(
+                    $"MSFS launch task failed: {task.ExitCode}");
+        }
         else
         {
             Start(plan);

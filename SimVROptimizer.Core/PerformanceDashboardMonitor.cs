@@ -142,7 +142,7 @@ public sealed class PerformanceDashboardMonitor : IAsyncDisposable
                 if (_simConnect is null
                     && Interlocked.Read(ref _captureFrameRows) == 0
                     && _captureStage == 0
-                    && now - _captureStartedUtc >= TimeSpan.FromSeconds(6))
+                    && now - _captureStartedUtc >= TimeSpan.FromSeconds((_simulatorProcessName.Equals("DCS", StringComparison.OrdinalIgnoreCase) || _simulatorProcessName.Equals("DCS_mt", StringComparison.OrdinalIgnoreCase)) ? 120 : 6))
                 {
                     _captureStage = 1;
                     _frameSourceStatus = $"No PID frames detected; retrying {_simulatorProcessName}.exe";
@@ -153,7 +153,7 @@ public sealed class PerformanceDashboardMonitor : IAsyncDisposable
                     && Interlocked.Read(ref _captureFrameRows) == 0
                     && _captureStage == 1
                     && !_captureTimeoutReported
-                    && now - _captureStartedUtc >= TimeSpan.FromSeconds(8))
+                    && now - _captureStartedUtc >= TimeSpan.FromSeconds((_simulatorProcessName.Equals("DCS", StringComparison.OrdinalIgnoreCase) || _simulatorProcessName.Equals("DCS_mt", StringComparison.OrdinalIgnoreCase)) ? 60 : 8))
                 {
                     _captureTimeoutReported = true;
                     _frameSourceStatus = BuildFpsUnavailableStatus($"{_simConnectUnavailableReason}; PresentMon found no simulator frames and was stopped safely");
